@@ -1,0 +1,3 @@
+blood_trail.png: "Bloodsplatter and Bloodsplash Animation" by overcrafted (bloodtrail_0-7, enlarged and joined into one sheet)
+https://opengameart.org/content/bloodsplatter-and-bloodsplash-animation
+License: CC0 1.0 Universal  https://creativecommons.org/publicdomain/zero/1.0/
