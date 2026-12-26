@@ -97,6 +97,42 @@ body {
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
 	<script>
+// phones have little graphics memory: when it runs out the browser takes the picture away ("WebGL context lost"). window.zanLite 0-2 = how much less this
+// device gets (scripts/quality.gd and warm.js read it too). It goes up by one after every loss and is remembered.
+(() => {
+ const get = (s, k) => { try { return s.getItem(k); } catch (x) { return null; } }, put = (s, k, v) => { try { v === null ? s.removeItem(k) : s.setItem(k, v); } catch (x) {} };
+ const phone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+ let lite = Math.min(2, Math.max(0, parseInt(get(localStorage, 'zanLite')) || 0));
+ const less = () => put(localStorage, 'zanLite', Math.min(2, lite + 1));
+ // the browser may also end the whole page without a word: then the mark of the last start is still there
+ if (phone) {
+  const last = +get(localStorage, 'zanRun') || 0;
+  if (last && Date.now() - last < 180000 && lite < 2) { less(); lite++; }
+  const mark = () => put(localStorage, 'zanRun', document.visibilityState === 'visible' ? Date.now() : null);
+  mark(); document.addEventListener('visibilitychange', mark); addEventListener('pagehide', () => put(localStorage, 'zanRun', null));
+  const real = window.devicePixelRatio || 1, top = [2, 1.5, 1.25][lite];
+  if (real > top) try { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => top }); } catch (x) {}
+ }
+ window.zanPhone = phone; window.zanLite = lite;
+ addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); e.stopImmediatePropagation();   // not the alert of the game engine
+  if (document.getElementById('zan-lost')) return;
+  const seen = document.visibilityState === 'visible';   // in the background a phone always takes it: that says nothing about the memory
+  if (seen) less();
+  const old = (get(sessionStorage, 'zanLost') || '').split(',').filter((t) => +t > Date.now() - 300000), often = old.length >= 2;
+  put(sessionStorage, 'zanLost', [...old, Date.now()].join(','));
+  const l = /^ja/.test(navigator.language) ? 0 : /^ko/.test(navigator.language) ? 1 : 2, box = document.createElement('div');
+  box.id = 'zan-lost'; box.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#10171b;color:#cdbf9f;font:18px/1.6 sans-serif;white-space:pre-line';
+  box.textContent = (often ? ['メモリが足りません。\nほかのアプリやタブを閉じてから、画面をタップしてください。', '기기의 메모리가 부족합니다.\n다른 앱이나 탭을 닫고 화면을 눌러 주세요.', 'This device is short of memory.\nClose other apps or tabs, then tap the screen.'] : ['画面を軽くして開き直します…', '화면을 가볍게 해서 다시 엽니다…', 'Opening again with lighter graphics…'])[l];
+  document.body.appendChild(box);
+  const again = () => { put(localStorage, 'zanRun', null); location.reload(); };
+  if (often) box.addEventListener('click', again);
+  else if (seen) setTimeout(again, 1500);
+  else document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') again(); });
+ }, true);
+})();
+</script>
+<script>
 // full screen: F11 and the game's own button (scripts/screen_mode.gd). The page takes F11 before the game can swallow it.
 (() => {
  const d = document, e = d.documentElement, on = () => !!(d.fullscreenElement || d.webkitFullscreenElement);
@@ -108,6 +144,19 @@ body {
  const toggle = () => { if (Date.now() - auto < 1500) return true; first(); keep(on() ? '0' : '1'); try { const p = on() ? leave.call(d) : enter.call(e); if (p) p.catch(() => {}); } catch (x) {} return true; };
  function first() { removeEventListener('pointerup', go, true); removeEventListener('keydown', go, true); }
  window.zanFull = { can, on, toggle };
+ // iPhone: no page may fill the screen, but one opened from the home screen has no bars. The game's button then explains how.
+ const tip = () => {
+  if (d.getElementById('zan-tip')) return true;
+  const g = navigator.language, l = /^ko/.test(g) ? 0 : /^ja/.test(g) ? 1 : /^zh/.test(g) ? 2 : 3, box = d.createElement('div');
+  box.id = 'zan-tip'; box.style.cssText = 'position:fixed;inset:0;z-index:98;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#10171bf2;color:#e6dcc4;font:17px/1.6 sans-serif;white-space:pre-line';
+  box.textContent = ['아이폰은 웹페이지의 전체화면을 막습니다.\n\n공유 버튼 → "홈 화면에 추가"를 누른 뒤\n홈 화면에 생긴 잔심을 열면 주소창 없이 할 수 있습니다.\n\n기록은 따로 저장되니, 계정이 있으면 거기서 다시 로그인하세요.\n\n(화면을 누르면 닫힙니다)',
+   'iPhoneではウェブページを全画面にできません。\n\n共有ボタン →「ホーム画面に追加」を押し、\nホーム画面のアイコンから開くとアドレスバーなしで遊べます。\n\n記録は別に保存されます。アカウントがある場合はもう一度ログインしてください。\n\n(画面をタップすると閉じます)',
+   'iPhone 不允许网页全屏。\n\n点共享按钮 →“添加到主屏幕”，\n再从主屏幕的图标打开，就没有地址栏了。\n\n记录会另外保存，有账号的话请在那里重新登录。\n\n(点屏幕关闭)',
+   'iPhone does not let web pages fill the screen.\n\nTap the share button → "Add to Home Screen",\nthen open ZANSHIN from the home screen: no address bar.\n\nRecords are kept separately there. If you have an account, log in again.\n\n(Tap to close)'][l];
+  setTimeout(() => box.addEventListener('click', () => box.remove()), 400);
+  d.body.appendChild(box); return true;
+ };
+ if (!can && /iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) window.zanFull = { can: true, on: () => false, toggle: tip };
  if (!can) return;
  // on by default: browsers allow it only from a click or a key, so the first one does it. Whoever turned it off starts in the window next time.
  let off = false; try { off = localStorage.getItem('zanFull') === '0'; } catch (x) {}
@@ -139,7 +188,7 @@ body {
 		<script src="warm.js"></script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":66792360,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":67403756,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
