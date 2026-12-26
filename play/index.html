@@ -96,7 +96,31 @@ body {
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
-	</head>
+	<script>
+// full screen: F11 and the game's own button (scripts/screen_mode.gd). The page takes F11 before the game can swallow it.
+(() => {
+ const d = document, e = d.documentElement, on = () => !!(d.fullscreenElement || d.webkitFullscreenElement);
+ const enter = e.requestFullscreen || e.webkitRequestFullscreen, leave = d.exitFullscreen || d.webkitExitFullscreen;
+ const can = !!(enter && (d.fullscreenEnabled || d.webkitFullscreenEnabled));
+ const keep = (v) => { try { localStorage.setItem('zanFull', v); } catch (x) {} };
+ const enterNow = () => { try { const p = enter.call(e); if (p) p.catch(() => {}); } catch (x) {} };
+ let auto = 0;   // the first click may be on the game's own button: it must not turn off what it just turned on
+ const toggle = () => { if (Date.now() - auto < 1500) return true; first(); keep(on() ? '0' : '1'); try { const p = on() ? leave.call(d) : enter.call(e); if (p) p.catch(() => {}); } catch (x) {} return true; };
+ function first() { removeEventListener('pointerup', go, true); removeEventListener('keydown', go, true); }
+ window.zanFull = { can, on, toggle };
+ if (!can) return;
+ // on by default: browsers allow it only from a click or a key, so the first one does it. Whoever turned it off starts in the window next time.
+ let off = false; try { off = localStorage.getItem('zanFull') === '0'; } catch (x) {}
+ // a few drawn pictures later (the game may be busy just then): a change of size before the game has read the click would move it off the button
+ const later = (n) => requestAnimationFrame(() => { if (n) later(n - 1); else if (!on()) enterNow(); });
+ const go = (k) => { if (k.code === 'F11' || k.code === 'Escape' || k.ctrlKey || k.altKey || k.metaKey || !k.isTrusted) return; first(); if (!on()) { auto = Date.now(); later(4); } };
+ if (!off) { addEventListener('pointerup', go, true); addEventListener('keydown', go, true); }
+ addEventListener('keydown', (k) => { if (k.code !== 'F11') return; k.preventDefault(); k.stopImmediatePropagation(); if (!k.repeat) toggle(); }, true);
+ // Esc means "back" in the game: where the browser allows it, a short Esc stays with the game and holding it leaves full screen
+ d.addEventListener('fullscreenchange', () => { const b = navigator.keyboard; if (!b || !b.lock) return; if (on()) b.lock(['Escape']).catch(() => {}); else b.unlock(); });
+})();
+</script>
+</head>
 	<body>
 		<canvas id="canvas">
 			Your browser does not support the canvas tag.
@@ -115,7 +139,7 @@ body {
 		<script src="warm.js"></script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":66789016,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":66792360,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
