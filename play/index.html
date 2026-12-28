@@ -5,6 +5,7 @@
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 		<title>잔심 ZANSHIN | 웹에서 바로 하기</title>
 		<meta name="description" content="검도 게임 잔심을 설치하지 않고 브라우저에서 합니다. Play the kendo game ZANSHIN in your browser.">
+		<meta name="zan-build" content="37">
 		<meta name="robots" content="noindex">
 		<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 		<style>
@@ -168,6 +169,21 @@ body {
  // Esc means "back" in the game: where the browser allows it, a short Esc stays with the game and holding it leaves full screen
  d.addEventListener('fullscreenchange', () => { const b = navigator.keyboard; if (!b || !b.lock) return; if (on()) b.lock(['Escape']).catch(() => {}); else b.unlock(); });
 })();
+// 2026-12-28 a page left open during an update: ask now and then whether a newer game lies here (scripts/screen_mode.gd fresh_page() loads it in the menu)
+(() => {
+ const mine = +document.querySelector('meta[name="zan-build"]')?.content || 0, seen = () => { try { return +sessionStorage.zanSeen || 0; } catch (x) { return 0; } };
+ let next = 0, found = 0;
+ const ask = () => {
+  if (!mine || Date.now() < next || document.visibilityState !== 'visible') return;
+  next = Date.now() + 60000;
+  fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((t) => {
+   found = +(/name="zan-build" content="(\d+)"/.exec(t) || [])[1] || 0;
+   window.zanNew = found > mine && seen() !== found;   // never twice for the same version
+  }).catch(() => {});
+ };
+ window.zanFresh = () => { try { sessionStorage.zanSeen = found; } catch (x) {} setTimeout(() => location.reload(), 300); };
+ document.addEventListener('visibilitychange', ask); addEventListener('focus', ask); setInterval(ask, 240000);
+})();
 </script>
 </head>
 	<body>
@@ -188,7 +204,7 @@ body {
 		<script src="warm.js"></script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":70921392,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"mainPack":"index.pck?v=37","fileSizes":{"index.pck?v=37":70924944,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
