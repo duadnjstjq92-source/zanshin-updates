@@ -5,7 +5,8 @@
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 		<title>잔심 ZANSHIN | 웹에서 바로 하기</title>
 		<meta name="description" content="검도 게임 잔심을 설치하지 않고 브라우저에서 합니다. Play the kendo game ZANSHIN in your browser.">
-		<meta name="zan-build" content="37">
+		<meta name="zan-build" content="38">
+		<meta name="zan-pack" content="60854280 0ad588bdb065abec">
 		<meta name="robots" content="noindex">
 		<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 		<style>
@@ -178,11 +179,53 @@ body {
   next = Date.now() + 60000;
   fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((t) => {
    found = +(/name="zan-build" content="(\d+)"/.exec(t) || [])[1] || 0;
+   window.zanFound = found;                      // the number for the note in the menu (scripts/update_note.gd)
    window.zanNew = found > mine && seen() !== found;   // never twice for the same version
   }).catch(() => {});
  };
  window.zanFresh = () => { try { sessionStorage.zanSeen = found; } catch (x) {} setTimeout(() => location.reload(), 300); };
  document.addEventListener('visibilitychange', ask); addEventListener('focus', ask); setInterval(ask, 240000);
+})();
+</script>
+<script>
+// 2026-12-28 the browser does not keep a file as big as the game's: it was loaded again at every visit (68 MB). The page keeps it itself, one copy, only this version's.
+// zan-pack (page.mjs) = size and check sum of the file. Not kept, or not whole: loaded as before. A start with the kept copy that never reached the game (zanTry): loaded anew next time.
+(() => {
+ const own = window.fetch.bind(window), [size, sum] = (document.querySelector('meta[name="zan-pack"]')?.content || '').split(' '), BOX = 'zanshin-game';
+ // the game itself writes its name into the title when it runs
+ const runs = setInterval(() => { if (!/^ZANSHIN/.test(document.title)) return; clearInterval(runs); try { localStorage.removeItem('zanTry'); } catch (x) {} }, 1000);
+ window.zanDrop = () => { try { return caches.delete(BOX).catch(() => {}); } catch (x) {} };
+ if (!size || !window.caches || !window.TransformStream) return;
+ window.fetch = async (q, o) => {
+  const u = typeof q === 'string' ? q : (q && q.url) || '';
+  if (!/index\.pck\?v=\d+$/.test(u)) return own(q, o);
+  const key = new URL(u, location.href).href;
+  let box = null;
+  try {
+   box = await caches.open(BOX);
+   const hit = await box.match(key);
+   let tried = null; try { tried = localStorage.getItem('zanTry'); } catch (x) {}
+   if (hit && !tried && hit.headers.get('x-sum') === sum) {
+    const whole = await hit.blob();
+    if (whole.size === +size) {
+     try { localStorage.setItem('zanTry', '1'); } catch (x) {}
+     window.zanKept = 'kept'; return new Response(whole, { headers: { 'content-type': 'application/octet-stream' } });
+    }
+   }
+   for (const k of await box.keys()) await box.delete(k);
+  } catch (x) { box = null; }
+  try { localStorage.removeItem('zanTry'); } catch (x) {}
+  const r = await own(q, o);
+  if (!box || !r.ok || !r.body || window.zanLite > 0) return r;   // a phone short of memory: nothing extra
+  let n = 0;
+  const [a, b] = r.body.tee(), counted = b.pipeThrough(new TransformStream({ transform(c, out) { n += c.byteLength; out.enqueue(c); } }));
+  window.zanKept = 'new';
+  box.put(key, new Response(counted, { headers: { 'content-type': 'application/octet-stream', 'x-sum': sum } })).then(() => {
+   if (n !== +size) return box.delete(key).then(() => { window.zanKept = 'not whole'; });
+   window.zanKept = 'stored';
+  }).catch(() => { window.zanKept = 'not stored'; window.zanDrop(); });
+  return new Response(a, { status: r.status, headers: r.headers });
+ };
 })();
 </script>
 </head>
@@ -204,7 +247,7 @@ body {
 		<script src="warm.js"></script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"mainPack":"index.pck?v=37","fileSizes":{"index.pck?v=37":70924944,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"mainPack":"index.pck?v=38","fileSizes":{"index.pck?v=38":60854280,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -243,6 +286,7 @@ const engine = new Engine(GODOT_CONFIG);
 	}
 
 	function displayFailureNotice(err) {
+		if (window.zanDrop) window.zanDrop();
 		console.error(err);
 		if (err instanceof Error) {
 			setStatusNotice(err.message);
